@@ -10,4 +10,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   stopPet: () => ipcRenderer.invoke('stop-pet'),
   showConfig: () => ipcRenderer.invoke('show-config'),
   onPetConfig: (cb) => ipcRenderer.on('pet-config', (_, cfg) => cb(cfg)),
+  onChatConfig: (cb) => ipcRenderer.on('chat-config', (_, cfg) => cb(cfg)),
+  openChat: () => ipcRenderer.invoke('open-chat'),
+  getChatConfig: () => ipcRenderer.invoke('get-chat-config'),
+  loadChatHistory: () => ipcRenderer.invoke('load-chat-history'),
+  saveChatHistory: (msgs) => ipcRenderer.invoke('save-chat-history', msgs),
+  clearChatHistory: () => ipcRenderer.invoke('clear-chat-history'),
 });
