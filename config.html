@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>桌宠配置</title>
+<style>
+  :root { --bg: #1a1a2e; --card: #16213e; --accent: #e94560; --text: #eee; --muted: #888; --border: #2a2a4a; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, 'Microsoft YaHei', sans-serif; background: var(--bg); color: var(--text); padding: 20px; user-select: none; }
+  h1 { font-size: 20px; margin-bottom: 16px; text-align: center; }
+  h1 span { color: var(--accent); }
+  section { background: var(--card); border-radius: 10px; padding: 16px; margin-bottom: 14px; border: 1px solid var(--border); }
+  section h3 { font-size: 14px; color: var(--accent); margin-bottom: 10px; text-transform: uppercase; letter-spacing: 1px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 4px; }
+  input, textarea, select { width: 100%; padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 13px; outline: none; }
+  input:focus, textarea:focus { border-color: var(--accent); }
+  textarea { resize: vertical; min-height: 60px; font-family: inherit; }
+  .row { display: flex; gap: 10px; }
+  .row > * { flex: 1; }
+  .actions-list { display: flex; flex-direction: column; gap: 8px; }
+  .action-row { display: flex; align-items: center; gap: 10px; padding: 8px; background: var(--bg); border-radius: 8px; }
+  .action-label { width: 70px; font-size: 13px; font-weight: 600; text-transform: uppercase; flex-shrink: 0; }
+  .action-preview { width: 48px; height: 48px; border-radius: 8px; background: var(--border); display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; }
+  .action-preview img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .action-preview.empty::after { content: '🖼️'; font-size: 18px; }
+  .btn { padding: 6px 14px; border: none; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 600; transition: opacity 0.15s; }
+  .btn:hover { opacity: 0.85; }
+  .btn-primary { background: var(--accent); color: #fff; padding: 8px 18px; font-size: 13px; }
+  .btn-secondary { background: var(--border); color: var(--text); }
+  .btn-success { background: #2ecc71; color: #fff; }
+  .btn-sm { padding: 4px 10px; font-size: 11px; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid transparent; border-top-color: currentColor; border-radius: 50%; animation: spin 0.6s linear infinite; vertical-align: middle; margin-right: 4px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .status { font-size: 11px; color: var(--muted); margin-left: 4px; }
+  .bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  #startBtn { width: 100%; padding: 12px; font-size: 16px; margin-top: 8px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+
+<h1>🐾 <span>虚拟桌宠</span> 一键生成器</h1>
+
+<section>
+  <h3>🔗 LLM 设置</h3>
+  <label>API 地址 (OpenAI 兼容)</label>
+  <input id="llmEndpoint" type="text" placeholder="https://api.deepseek.com/v1/chat/completions">
+  <div class="row">
+    <div><label>API Key</label><input id="llmKey" type="password" placeholder="sk-..."></div>
+    <div><label>模型</label><input id="model" type="text" placeholder="deepseek-chat"></div>
+  </div>
+</section>
+
+<section>
+  <h3>🎭 人设</h3>
+  <label>角色设定</label>
+  <textarea id="persona" placeholder="你是一只傲娇的猫娘。用简短的吐槽回应用户的屏幕操作。回复控制在30字以内。"></textarea>
+  <label>气泡弹出间隔（秒）</label>
+  <input id="interval" type="number" min="5" max="300" value="20" style="width:120px">
+  <p style="font-size:11px;color:var(--muted);margin-top:2px">动作根据窗口变化实时切换，气泡按此间隔弹出</p>
+  <label>气泡颜色</label>
+  <input id="bubbleColor" type="color" value="#ff6b9d" style="width:60px;height:32px;padding:2px;cursor:pointer">
+</section>
+
+<section>
+  <h3>🎬 行为触发</h3>
+  <p style="font-size:11px;color:var(--muted);margin-bottom:8px">为每个动作描述触发条件。LLM 根据当前活跃窗口判断匹配哪个动作。</p>
+  <div id="triggersList" class="actions-list"></div>
+</section>
+
+<section>
+  <h3>🖼️ 动作图片</h3>
+  <p style="font-size:11px;color:var(--muted);margin-bottom:8px">为每个动作导入图片。支持透明 PNG，非透明图片可用"抠图"按钮自动去背景。</p>
+  <div id="actionsList" class="actions-list"></div>
+  <button id="addActionBtn" class="btn btn-secondary" style="margin-top:8px">+ 添加动作</button>
+</section>
+
+<button id="startBtn" class="btn btn-primary">🚀 启动桌宠</button>
+<div id="startStatus" style="text-align:center;font-size:12px;color:var(--muted);margin-top:6px"></div>
+
+<script type="module">
+
+  const DEFAULT_ACTIONS = ['idle', 'walk', 'happy', 'angry', 'sleep'];
+  let config = { actions: {} };
+  async function init() {
+    config = (await window.electronAPI.loadConfig()) || {
+      llmEndpoint: 'https://api.deepseek.com/v1/chat/completions',
+      llmKey: '',
+      model: 'deepseek-chat',
+      persona: '你是一只傲娇的猫娘。用简短的吐槽回应用户的屏幕操作。回复控制在30字以内。',
+      actionTriggers: {},
+      interval: 20,
+      bubbleColor: '#ff6b9d',
+      actions: {},
+    };
+    document.getElementById('llmEndpoint').value = config.llmEndpoint || '';
+    document.getElementById('llmKey').value = config.llmKey || '';
+    document.getElementById('model').value = config.model || '';
+    document.getElementById('persona').value = config.persona || '';
+    document.getElementById('interval').value = config.interval || 20;
+    document.getElementById('bubbleColor').value = config.bubbleColor || '#ff6b9d';
+    const actionNames = Object.keys(config.actions).length ? Object.keys(config.actions) : DEFAULT_ACTIONS;
+    actionNames.forEach(name => renderActionRow(name, config.actions[name] || null));
+    renderTriggers();
+  }
+
+  function renderActionRow(name, imgData) {
+    const div = document.createElement('div');
+    div.className = 'action-row';
+    div.id = `action-${name}`;
+    div.innerHTML = `
+      <span class="action-label">${name}</span>
+      <div class="action-preview${imgData ? '' : ' empty'}">${imgData ? `<img src="${imgData}" alt="${name}">` : ''}</div>
+      <button class="btn btn-secondary btn-sm import-btn">📁 导入</button>
+      <span class="status"></span>
+      <button class="btn btn-secondary btn-sm remove-btn" style="margin-left:auto">✕</button>
+    `;
+    div.querySelector('.import-btn').onclick = () => importImage(name);
+    div.querySelector('.remove-btn').onclick = () => { div.remove(); delete config.actions[name]; delete (config.actionTriggers || {})[name]; saveCfg(); renderTriggers(); };
+    document.getElementById('actionsList').appendChild(div);
+  }
+
+  async function addAction() {
+    const result = await window.electronAPI.importImage();
+    if (!result) return;
+    const filename = result.path.split(/[/\\]/).pop().replace(/\.\w+$/, '');
+    const name = prompt('动作名称:', filename);
+    if (!name) return;
+    await window.electronAPI.saveProcessedImage({ actionName: name, dataUrl: result.dataUrl });
+    config.actions[name] = result.dataUrl;
+    renderActionRow(name, result.dataUrl);
+    renderTriggers();
+    saveCfg();
+  }
+
+  async function importImage(actionName) {
+    const result = await window.electronAPI.importImage(actionName);
+    if (!result) return;
+    config.actions[actionName] = result.dataUrl;
+    updateActionRow(actionName, result.dataUrl);
+    saveCfg();
+  }
+
+  function updateActionRow(name, dataUrl) {
+    const row = document.getElementById(`action-${name}`);
+    if (!row) return;
+    const preview = row.querySelector('.action-preview');
+    preview.className = 'action-preview';
+    preview.innerHTML = `<img src="${dataUrl}" alt="${name}">`;
+  }
+
+  function renderTriggers() {
+    const list = document.getElementById('triggersList');
+    list.innerHTML = '';
+    const actionNames = Object.keys(config.actions);
+    if (!actionNames.length) {
+      list.innerHTML = '<p style="font-size:12px;color:var(--muted)">导入动作图片后自动生成触发条件输入框</p>';
+      return;
+    }
+    actionNames.forEach(name => {
+      const div = document.createElement('div');
+      div.className = 'action-row';
+      div.innerHTML = `
+        <span class="action-label">${name}</span>
+        <input class="trigger-input" data-action="${name}" placeholder="例: 用户正在浏览网页时" value="${config.actionTriggers?.[name] || ''}" style="flex:1">
+      `;
+      div.querySelector('.trigger-input').addEventListener('change', saveCfg);
+      div.querySelector('.trigger-input').addEventListener('input', saveCfg);
+      list.appendChild(div);
+    });
+  }
+
+  function saveCfg() {
+    config.llmEndpoint = document.getElementById('llmEndpoint').value;
+    config.llmKey = document.getElementById('llmKey').value;
+    config.model = document.getElementById('model').value;
+    config.persona = document.getElementById('persona').value;
+    config.interval = parseInt(document.getElementById('interval').value) || 20;
+    config.bubbleColor = document.getElementById('bubbleColor').value;
+    // Collect action triggers
+    config.actionTriggers = {};
+    document.querySelectorAll('.trigger-input').forEach(inp => {
+      if (inp.value.trim()) config.actionTriggers[inp.dataset.action] = inp.value.trim();
+    });
+    window.electronAPI.saveConfig(config);
+  }
+
+  async function launchPet() {
+    saveCfg();
+    const actionNames = Object.keys(config.actions).filter(k => config.actions[k]);
+    if (!actionNames.length) {
+      document.getElementById('startStatus').textContent = '请至少导入一个动作图片';
+      return;
+    }
+    if (!config.llmKey) {
+      document.getElementById('startStatus').textContent = '请填写 LLM API Key';
+      return;
+    }
+    document.getElementById('startStatus').innerHTML = '<span class="spinner"></span>启动中...';
+    await window.electronAPI.startPet();
+    document.getElementById('startStatus').textContent = '桌宠已启动！右键点击桌宠可退出';
+  }
+
+  // Auto-save on change
+  ['llmEndpoint', 'llmKey', 'model', 'persona', 'interval', 'bubbleColor'].forEach(id => {
+    document.getElementById(id)?.addEventListener('change', saveCfg);
+    document.getElementById(id)?.addEventListener('input', saveCfg);
+  });
+
+  document.getElementById('addActionBtn')?.addEventListener('click', addAction);
+  document.getElementById('startBtn')?.addEventListener('click', launchPet);
+
+  init();
+</script>
+</body>
+</html>

@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>桌宠</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; background: transparent; }
+  #container { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; position: relative; -webkit-app-region: drag; overflow: visible; }
+  #petArea { width: 240px; height: 280px; display: flex; align-items: center; justify-content: center; position: relative; }
+  #bubble { position: absolute; top: -10px; left: 50%; transform: translate(-50%, -100%); background: var(--bubble-color, #ff6b9d); color: #fff; padding: 10px 16px; border-radius: 18px; font-size: 14px; font-weight: 600; font-family: 'Microsoft YaHei', -apple-system, sans-serif; max-width: 240px; text-align: center; white-space: pre-wrap; word-break: break-word; opacity: 0; pointer-events: none; z-index: 10; box-shadow: 0 4px 24px rgba(0,0,0,0.4); text-shadow: 0 1px 2px rgba(0,0,0,0.3); }
+  #bubble::after { content: ''; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); border: 8px solid transparent; border-top-color: var(--bubble-color, #ff6b9d); }
+  #bubble.show { opacity: 1; animation: bubblePop 0.25s ease-out; }
+  @keyframes bubblePop { 0% { opacity: 0; transform: translateX(-50%) translateY(6px) scale(0.9); } 100% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); } }
+  #petImg { width: 200px; height: 260px; object-fit: contain; transition: opacity 0.3s; user-select: none; }
+  @keyframes idleFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+  @keyframes walkSway { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+  @keyframes happyBounce { 0%, 100% { transform: translateY(0) scale(1); } 30% { transform: translateY(-16px) scale(1.1); } 60% { transform: translateY(-4px) scale(1.05); } }
+  @keyframes angryShake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-4px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(4px); } }
+  @keyframes sleepPulse { 0%, 100% { transform: scale(1); opacity: 0.7; } 50% { transform: scale(1.03); opacity: 0.9; } }
+  @keyframes surprisedJump { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-20px) scale(1.15); } 60% { transform: translateY(-4px) scale(1.05); } }
+  #petImg.idle { animation: idleFloat 2.5s ease-in-out infinite; }
+  #petImg.walk { animation: walkSway 0.6s ease-in-out infinite; }
+  #petImg.happy { animation: happyBounce 0.6s ease-in-out; }
+  #petImg.angry { animation: angryShake 0.3s ease-in-out 3; }
+  #petImg.sleep { animation: sleepPulse 3s ease-in-out infinite; }
+  #petImg.surprised { animation: surprisedJump 0.5s ease-in-out; }
+  #petImg.thinking { animation: idleFloat 3s ease-in-out infinite; }
+  #menu { position: fixed; background: rgba(30,30,50,0.95); border-radius: 8px; padding: 4px 0; min-width: 120px; display: none; z-index: 999; font-family: 'Microsoft YaHei', -apple-system, sans-serif; font-size: 13px; }
+  #menu .item { padding: 8px 16px; cursor: pointer; color: #ddd; }
+  #menu .item:hover { background: rgba(255,255,255,0.1); }
+  #debug { position: fixed; top: 2px; left: 2px; font-size: 10px; color: rgba(255,255,255,0.5); pointer-events: none; z-index: 99; max-width: 240px; line-height: 1.4; }
+</style>
+</head>
+<body>
+
+<div id="container">
+  <div id="petArea">
+    <div id="bubble"></div>
+    <img id="petImg" src="" alt="pet" draggable="false">
+  </div>
+</div>
+<div id="menu">
+  <div class="item" id="menuConfig">⚙️ 设置</div>
+  <div class="item" id="menuQuit">✕ 退出</div>
+</div>
+<div id="debug"></div>
+
+<script>
+  let config = null;
+  let currentAction = 'idle';
+  let bubbleTimer = null;
+  let windowTimer = null;
+  let llmTimer = null;
+  let pollCount = 0;
+  let debugLog = [];
+  let lastTitle = '';
+
+  function debug(msg) {
+    debugLog.push(msg);
+    if (debugLog.length > 5) debugLog.shift();
+    document.getElementById('debug').textContent = debugLog.join('\n');
+    console.log('[pet]', msg);
+  }
+
+  const actionAnims = {
+    idle: 'idle', walk: 'walk', happy: 'happy', angry: 'angry',
+    sleep: 'sleep', surprised: 'surprised', thinking: 'thinking',
+  };
+
+  window.electronAPI.onPetConfig((cfg) => {
+    config = cfg;
+    document.documentElement.style.setProperty('--bubble-color', cfg.bubbleColor || '#ff6b9d');
+    document.getElementById('petImg').src = config.actions['idle'] || Object.values(config.actions).find(v => v) || '';
+    setAction('idle');
+    startPolling();
+  });
+
+  function setAction(action) {
+    const img = document.getElementById('petImg');
+    const imgSrc = config.actions[action];
+    if (!imgSrc) return; // action has no image, stay on current
+    currentAction = action;
+    img.className = ''; // reset animation
+    img.src = imgSrc;
+    void img.offsetWidth; // force reflow
+    img.className = actionAnims[action] || 'idle';
+  }
+
+  function showBubble(text) {
+    const bubble = document.getElementById('bubble');
+    bubble.textContent = text;
+    bubble.classList.add('show');
+    if (bubbleTimer) clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(() => { bubble.classList.remove('show'); }, 6000);
+  }
+
+  function startLLMTimer(title) {
+    clearInterval(llmTimer);
+    llmTimer = setInterval(() => doLLMCall(title), 4000);
+  }
+
+  async function doLLMCall(title) {
+    pollCount++;
+    if (!config?.llmKey || !config?.llmEndpoint) return;
+    const actionNames = Object.keys(config.actions).filter(k => config.actions[k]);
+    const triggers = config.actionTriggers || {};
+    const hasTriggers = Object.values(triggers).some(v => v.trim());
+    let actionGuide;
+    if (hasTriggers) {
+      const triggerLines = actionNames
+        .map(a => `- ${a}: ${triggers[a] || '无特定条件'}`)
+        .join('\n');
+      actionGuide = `可用动作及触发条件：\n${triggerLines}\n\n根据当前活跃窗口内容，判断符合哪个动作的触发条件。`;
+    } else {
+      actionGuide = `可用动作: ${actionNames.join(', ')}\n根据当前活跃窗口内容，自行判断最匹配的动作名。`;
+    }
+    const systemPrompt = `${config.persona}
+
+${actionGuide}
+输出: {"action":"动作名","text":"吐槽内容"}
+回复控制在30字以内。`;
+
+    try {
+      const res = await fetch(config.llmEndpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${config.llmKey}` },
+        body: JSON.stringify({
+          model: config.model || 'deepseek-chat',
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: `当前活跃窗口: "${title}"` },
+          ],
+          temperature: 0.9,
+          max_tokens: 80,
+        }),
+      });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        debug(`HTTP ${res.status}: ${errText.slice(0, 50)}`);
+        return;
+      }
+      const data = await res.json().catch(() => null);
+      if (!data) { debug('响应非JSON'); return; }
+      const content = data.choices?.[0]?.message?.content?.trim();
+      if (!content) { debug('LLM返回空'); return; }
+      let parsed;
+      try { parsed = JSON.parse(content); } catch {
+        const m = content.match(/\{[\s\S]*\}/);
+        if (m) parsed = JSON.parse(m[0]);
+        else { debug(`解析失败: ${content.slice(0, 30)}`); return; }
+      }
+      if (parsed.action && actionNames.includes(parsed.action)) {
+        setAction(parsed.action);
+      }
+      if (parsed.text) {
+        showBubble(parsed.text);
+        debug(`#${pollCount} 💬 ${parsed.action}: ${parsed.text.slice(0, 20)}`);
+      }
+    } catch (err) {
+      debug(`错误: ${err.message.slice(0, 40)}`);
+    }
+  }
+
+  function startPolling() {
+    doLLMCall('桌面'); // initial call
+    startLLMTimer('桌面');
+    // Monitor window title every 0.2s
+    windowTimer = setInterval(async () => {
+      if (!config) return;
+      const title = await window.electronAPI.getActiveWindow();
+      if (!title || title === '桌宠' || title === document.title) return;
+      if (title !== lastTitle) {
+        lastTitle = title;
+        clearInterval(llmTimer);
+        doLLMCall(title);
+        startLLMTimer(title);
+      }
+    }, 200);
+  }
+
+  // --- Context menu ---
+  const menu = document.getElementById('menu');
+  document.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    menu.style.display = 'block';
+    menu.style.left = e.clientX + 'px';
+    menu.style.top = e.clientY + 'px';
+  });
+  document.addEventListener('click', () => { menu.style.display = 'none'; });
+  document.getElementById('menuConfig').onclick = () => {
+    menu.style.display = 'none';
+    window.electronAPI.showConfig();
+  };
+  document.getElementById('menuQuit').onclick = () => {
+    window.electronAPI.stopPet();
+  };
+
+  // Hide bubble on click
+  document.getElementById('petArea').addEventListener('click', () => {
+    document.getElementById('bubble').classList.remove('show');
+  });
+</script>
+</body>
+</html>

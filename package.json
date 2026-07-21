@@ -1,0 +1,17 @@
+{
+  "name": "virtual-desktop-pet",
+  "version": "1.0.0",
+  "description": "AI桌面宠物一键生成器 - 导入图片，接入LLM，感知屏幕场景",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "start:fix": "env -u ELECTRON_RUN_AS_NODE electron .",
+    "build": "electron-builder --win portable"
+  },
+  "dependencies": {
+    "active-win": "^8.2.0"
+  },
+  "devDependencies": {
+    "electron": "^34.3.0"
+  }
+}
