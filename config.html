@@ -57,9 +57,9 @@
   <h3>🎭 人设</h3>
   <label>角色设定</label>
   <textarea id="persona" placeholder="你是一只傲娇的猫娘。用简短的吐槽回应用户的屏幕操作。回复控制在30字以内。"></textarea>
-  <label>气泡弹出间隔（秒）</label>
-  <input id="interval" type="number" min="5" max="300" value="20" style="width:120px">
-  <p style="font-size:11px;color:var(--muted);margin-top:2px">动作根据窗口变化实时切换，气泡按此间隔弹出</p>
+  <label>LLM 轮询间隔（秒，窗口稳定时）</label>
+  <input id="interval" type="number" min="3" max="300" value="20" style="width:120px">
+  <p style="font-size:11px;color:var(--muted);margin-top:2px">窗口标题变化时立即响应，同窗口按此间隔轮询 LLM</p>
   <label>气泡颜色</label>
   <input id="bubbleColor" type="color" value="#ff6b9d" style="width:60px;height:32px;padding:2px;cursor:pointer">
   <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:8px">
@@ -124,7 +124,7 @@
       <button class="btn btn-secondary btn-sm remove-btn" style="margin-left:auto">✕</button>
     `;
     div.querySelector('.import-btn').onclick = () => importImage(name);
-    div.querySelector('.remove-btn').onclick = () => { div.remove(); delete config.actions[name]; delete (config.actionTriggers || {})[name]; saveCfg(); renderTriggers(); };
+    div.querySelector('.remove-btn').onclick = () => { div.remove(); delete config.actions[name]; if (config.actionTriggers) delete config.actionTriggers[name]; saveCfg(); renderTriggers(); };
     document.getElementById('actionsList').appendChild(div);
   }
 
@@ -172,8 +172,8 @@
         <span class="action-label">${name}</span>
         <input class="trigger-input" data-action="${name}" placeholder="例: 用户正在浏览网页时" value="${config.actionTriggers?.[name] || ''}" style="flex:1">
       `;
-      div.querySelector('.trigger-input').addEventListener('change', saveCfg);
-      div.querySelector('.trigger-input').addEventListener('input', saveCfg);
+      div.querySelector('.trigger-input').addEventListener('change', saveCfgDebounced);
+      div.querySelector('.trigger-input').addEventListener('input', saveCfgDebounced);
       list.appendChild(div);
     });
   }
@@ -193,6 +193,8 @@
     });
     window.electronAPI.saveConfig(config);
   }
+  let _saveTimer = 0;
+  const saveCfgDebounced = () => { clearTimeout(_saveTimer); _saveTimer = setTimeout(saveCfg, 300); };
 
   async function launchPet() {
     saveCfg();
@@ -211,9 +213,9 @@
   }
 
   // Auto-save on change
-  ['llmEndpoint', 'llmKey', 'model', 'persona', 'interval', 'bubbleColor'].forEach(id => {
-    document.getElementById(id)?.addEventListener('change', saveCfg);
-    document.getElementById(id)?.addEventListener('input', saveCfg);
+  ['llmEndpoint', 'llmKey', 'model', 'persona', 'interval', 'bubbleColor', 'chatPersist'].forEach(id => {
+    document.getElementById(id)?.addEventListener('change', saveCfgDebounced);
+    document.getElementById(id)?.addEventListener('input', saveCfgDebounced);
   });
 
   document.getElementById('addActionBtn')?.addEventListener('click', addAction);

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const activeWin = require('active-win');
@@ -52,6 +52,13 @@ function createPetWindow() {
     petWindow.webContents.send('pet-config', config);
   });
 
+  // Chat follows pet: always on the right
+  petWindow.on('move', () => {
+    if (!chatWindow || chatWindow.isDestroyed()) return;
+    const [px, py] = petWindow.getPosition();
+    chatWindow.setPosition(px + petWindow.getBounds().width + 12, py);
+  });
+
   petWindow.on('closed', () => {
     if (chatWindow) { chatWindow.close(); chatWindow = null; }
     petWindow = null;
@@ -63,20 +70,14 @@ function createChatWindow(petBounds) {
   const config = loadConfig();
 
   const chatW = 320, chatH = 440, gap = 12;
-  let cx = petBounds.x + petBounds.width + gap;
-  let cy = petBounds.y;
-  const { screen } = require('electron');
-  const display = screen.getDisplayNearestPoint({ x: petBounds.x, y: petBounds.y });
-  const { x: sx, y: sy, width: sw, height: sh } = display.workArea;
-  if (cx + chatW > sx + sw) cx = petBounds.x - chatW - gap;
-  if (cy + chatH > sy + sh) cy = sy + sh - chatH;
-  if (cx < sx) cx = sx + 4;
+  const cx = petBounds.x + petBounds.width + gap;
+  const cy = petBounds.y;
 
   chatWindow = new BrowserWindow({
     width: chatW, height: chatH,
     x: cx, y: cy,
     frame: false, transparent: true, alwaysOnTop: true,
-    skipTaskbar: true, resizable: true, hasShadow: true,
+    skipTaskbar: true, resizable: false, hasShadow: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
   });
   chatWindow.setVisibleOnAllWorkspaces(true);
@@ -88,6 +89,7 @@ function createChatWindow(petBounds) {
       llmEndpoint: config?.llmEndpoint || '',
       llmKey: config?.llmKey || '',
       model: config?.model || 'deepseek-chat',
+      bubbleColor: config?.bubbleColor || '#ff6b9d',
       chatPersist: config?.chatPersist !== false,
     });
   });
@@ -139,6 +141,22 @@ ipcMain.handle('open-chat', () => {
   createChatWindow(petWindow.getBounds());
 });
 
+ipcMain.handle('move-window', (_, dx, dy) => {
+  if (!petWindow) return;
+  const [x, y] = petWindow.getPosition();
+  petWindow.setPosition(x + dx, y + dy);
+  // chatWindow sync is handled by petWindow.on('move')
+});
+
+ipcMain.handle('show-context-menu', () => {
+  const menu = Menu.buildFromTemplate([
+    { label: '⚙️ 设置', click: () => createConfigWindow() },
+    { type: 'separator' },
+    { label: '✕ 退出', click: () => { if (petWindow) { petWindow.close(); petWindow = null; } } },
+  ]);
+  menu.popup({ callback: () => { /* clean up */ } });
+});
+
 ipcMain.handle('get-chat-config', () => {
   const config = loadConfig();
   return {
@@ -146,6 +164,7 @@ ipcMain.handle('get-chat-config', () => {
     llmEndpoint: config?.llmEndpoint || '',
     llmKey: config?.llmKey || '',
     model: config?.model || 'deepseek-chat',
+    bubbleColor: config?.bubbleColor || '#ff6b9d',
     chatPersist: config?.chatPersist !== false,
   };
 });
@@ -161,6 +180,13 @@ ipcMain.handle('save-chat-history', (_, messages) => {
 
 ipcMain.handle('clear-chat-history', () => {
   try { fs.unlinkSync(getChatHistoryPath()); } catch {}
+});
+
+// Forward bubble text from pet to chat window
+ipcMain.handle('bubble-to-chat', (_, text) => {
+  if (chatWindow && !chatWindow.isDestroyed()) {
+    chatWindow.webContents.send('bubble-message', text);
+  }
 });
 
 // --- Lifecycle ---

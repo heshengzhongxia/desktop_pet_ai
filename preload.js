@@ -12,8 +12,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onPetConfig: (cb) => ipcRenderer.on('pet-config', (_, cfg) => cb(cfg)),
   onChatConfig: (cb) => ipcRenderer.on('chat-config', (_, cfg) => cb(cfg)),
   openChat: () => ipcRenderer.invoke('open-chat'),
+  moveWindow: (dx, dy) => ipcRenderer.invoke('move-window', dx, dy),
+  showContextMenu: () => ipcRenderer.invoke('show-context-menu'),
   getChatConfig: () => ipcRenderer.invoke('get-chat-config'),
   loadChatHistory: () => ipcRenderer.invoke('load-chat-history'),
   saveChatHistory: (msgs) => ipcRenderer.invoke('save-chat-history', msgs),
   clearChatHistory: () => ipcRenderer.invoke('clear-chat-history'),
+  bubbleToChat: (text) => ipcRenderer.invoke('bubble-to-chat', text),
+  onBubbleMessage: (cb) => ipcRenderer.on('bubble-message', (_, text) => cb(text)),
 });
