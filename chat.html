@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>桌宠对话</title>
+<style>
+  :root {
+    --surface: rgba(14, 14, 30, 0.90);
+    --border-subtle: rgba(255,255,255,0.06);
+    --text: #e0dfe6;
+    --text-muted: rgba(255,255,255,0.30);
+    --accent: #ff6b9d;
+    --user-bubble: #e94560;
+    --pet-bubble: rgba(255,255,255,0.07);
+    --input-bg: rgba(255,255,255,0.04);
+    --input-border: rgba(255,255,255,0.10);
+    --radius: 16px;
+    --font: 'Microsoft YaHei', -apple-system, 'Segoe UI', sans-serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    background: transparent;
+    font-family: var(--font);
+    font-size: 13px;
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #app {
+    width: 100%; height: 100%;
+    display: flex; flex-direction: column;
+    border-radius: var(--radius);
+    overflow: hidden; /* clip children to radius */
+    background: var(--surface);
+    backdrop-filter: blur(28px) saturate(1.4);
+    -webkit-backdrop-filter: blur(28px) saturate(1.4);
+    border: 1px solid var(--border-subtle);
+    box-shadow:
+      0 0 0 1px rgba(255,255,255,0.03) inset,
+      0 8px 48px rgba(0,0,0,0.55),
+      0 2px 8px rgba(0,0,0,0.30);
+    position: relative;
+  }
+  /* Glass edge glow — the signature */
+  #app::before {
+    content: '';
+    position: absolute; top: 0; left: 12px; right: 12px; height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.10), transparent);
+    pointer-events: none; z-index: 2;
+  }
+
+  /* Header */
+  #header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 11px 16px;
+    -webkit-app-region: drag;
+    border-bottom: 1px solid var(--border-subtle);
+    flex-shrink: 0;
+    position: relative; z-index: 1;
+  }
+  #header .title {
+    font-size: 12px; font-weight: 600;
+    color: rgba(255,255,255,0.55);
+    letter-spacing: 0.6px; text-transform: uppercase;
+  }
+  #closeBtn {
+    -webkit-app-region: no-drag;
+    width: 26px; height: 26px; border-radius: 50%;
+    border: none; cursor: pointer;
+    background: rgba(255,255,255,0.05);
+    color: rgba(255,255,255,0.40);
+    font-size: 13px; line-height: 1;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.18s ease;
+  }
+  #closeBtn:hover { background: var(--accent); color: #fff; }
+
+  /* Messages */
+  #messages {
+    flex: 1; overflow-y: auto;
+    padding: 14px 14px 4px;
+    display: flex; flex-direction: column; gap: 10px;
+    scroll-behavior: smooth;
+  }
+  #messages::-webkit-scrollbar { width: 3px; }
+  #messages::-webkit-scrollbar-track { background: transparent; }
+  #messages::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 2px; }
+
+  .empty-hint {
+    text-align: center; color: var(--text-muted);
+    font-size: 13px; margin-top: 48px;
+    letter-spacing: 0.3px;
+  }
+
+  .msg {
+    max-width: 82%; padding: 9px 13px;
+    border-radius: 15px;
+    font-size: 13px; line-height: 1.55;
+    word-break: break-word;
+    animation: msgIn 0.22s cubic-bezier(0.22, 0.61, 0.36, 1);
+    position: relative;
+  }
+  @keyframes msgIn {
+    from { opacity: 0; transform: translateY(8px) scale(0.97); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  /* Pet message */
+  .msg.pet {
+    align-self: flex-start;
+    background: var(--pet-bubble);
+    color: #d4d3dc;
+    border-bottom-left-radius: 5px;
+  }
+  /* User message */
+  .msg.user {
+    align-self: flex-end;
+    background: var(--user-bubble);
+    color: #fff;
+    border-bottom-right-radius: 5px;
+    box-shadow: 0 4px 14px rgba(233,69,96,0.30);
+  }
+
+  .msg .time {
+    display: block; font-size: 10px;
+    opacity: 0.35; margin-top: 4px;
+    letter-spacing: 0.2px;
+  }
+  .msg.user .time { text-align: right; }
+
+  /* Typing indicator */
+  .typing {
+    align-self: flex-start; display: flex; gap: 4px;
+    padding: 10px 15px; border-radius: 15px;
+    background: var(--pet-bubble);
+    border-bottom-left-radius: 5px;
+  }
+  .typing span {
+    width: 5px; height: 5px; border-radius: 50%;
+    background: rgba(255,255,255,0.25);
+    animation: dot 1.3s infinite;
+  }
+  .typing span:nth-child(2) { animation-delay: 0.18s; }
+  .typing span:nth-child(3) { animation-delay: 0.36s; }
+  @keyframes dot {
+    0%, 60%, 100% { transform: translateY(0); opacity: 0.25; }
+    30% { transform: translateY(-5px); opacity: 0.55; }
+  }
+
+  .sys-msg {
+    align-self: center; font-size: 11px;
+    color: var(--text-muted); font-style: italic;
+    padding: 4px 0;
+  }
+
+  /* Input area */
+  #footer {
+    display: flex; flex-direction: column;
+    padding: 8px 14px 12px;
+    border-top: 1px solid var(--border-subtle);
+    flex-shrink: 0; gap: 6px;
+  }
+  #inputRow {
+    display: flex; gap: 8px; align-items: center;
+  }
+  #msgInput {
+    flex: 1; padding: 9px 14px;
+    border-radius: 20px;
+    border: 1px solid var(--input-border);
+    background: var(--input-bg);
+    color: var(--text); font-size: 13px;
+    outline: none; font-family: var(--font);
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  }
+  #msgInput:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(255,107,157,0.12);
+  }
+  #msgInput::placeholder { color: rgba(255,255,255,0.16); }
+
+  .btn {
+    padding: 9px 16px; border-radius: 20px;
+    border: none; cursor: pointer;
+    font-size: 12px; font-weight: 600;
+    font-family: var(--font);
+    transition: all 0.15s ease;
+    white-space: nowrap; letter-spacing: 0.3px;
+  }
+  .btn-send {
+    background: var(--accent); color: #fff;
+    box-shadow: 0 4px 12px rgba(255,107,157,0.25);
+  }
+  .btn-send:hover { filter: brightness(1.08); transform: translateY(-1px); }
+  .btn-send:active { transform: translateY(0); }
+  .btn-send:disabled { opacity: 0.35; pointer-events: none; }
+
+  .btn-clear {
+    background: transparent; color: var(--text-muted);
+    font-size: 11px; padding: 2px 0; align-self: center;
+    font-weight: 400; border-radius: 6px;
+  }
+  .btn-clear:hover { color: rgba(255,255,255,0.55); }
+</style>
+</head>
+<body>
+
+<div id="app">
+  <div id="header">
+    <span class="title">桌宠对话</span>
+    <button id="closeBtn" title="关闭">✕</button>
+  </div>
+
+  <div id="messages">
+    <div class="empty-hint">和桌宠打个招呼吧</div>
+  </div>
+
+  <div id="footer">
+    <div id="inputRow">
+      <input id="msgInput" type="text" placeholder="说点什么…" maxlength="500" autofocus>
+      <button class="btn btn-send" id="sendBtn">发送</button>
+    </div>
+    <button class="btn btn-clear" id="clearBtn">清空记录</button>
+  </div>
+</div>
+
+<script>
+  let cfg = null;
+  let messages = [];
+  let loading = false;
+
+  const $ = id => document.getElementById(id);
+  const mc = $('messages');
+  const input = $('msgInput');
+
+  // --- IPC init ---
+  window.electronAPI.onChatConfig(async c => {
+    cfg = c;
+    document.documentElement.style.setProperty('--accent', c.bubbleColor || '#ff6b9d');
+
+    const history = await window.electronAPI.loadChatHistory();
+    if (history?.length) { messages = history; render(); }
+
+    setTimeout(() => input.focus(), 200);
+
+    if (!c.llmKey) sysMsg('请先在设置中配置 LLM API Key');
+  });
+
+  function render() {
+    mc.innerHTML = '';
+    if (!messages.length) { mc.innerHTML = '<div class="empty-hint">和桌宠打个招呼吧</div>'; return; }
+    messages.forEach(m => appendEl(m.role, m.text, m.time));
+    scrollBottom();
+  }
+
+  function appendEl(role, text, time) {
+    const d = document.createElement('div');
+    d.className = `msg ${role}`;
+    const t = time ? new Date(time) : new Date();
+    const ts = `${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}`;
+    d.innerHTML = `${esc(text)}<span class="time">${ts}</span>`;
+    mc.appendChild(d);
+    // remove empty hint
+    const h = mc.querySelector('.empty-hint'); if (h) h.remove();
+    scrollBottom();
+  }
+
+  function sysMsg(text) {
+    const d = document.createElement('div');
+    d.className = 'sys-msg'; d.textContent = text;
+    mc.appendChild(d); scrollBottom();
+  }
+
+  function typingEl() {
+    const d = document.createElement('div');
+    d.className = 'typing'; d.id = 'typingDots';
+    d.innerHTML = '<span></span><span></span><span></span>';
+    mc.appendChild(d); scrollBottom();
+  }
+
+  function hideTyping() { const e = $('typingDots'); if (e) e.remove(); }
+
+  function scrollBottom() { mc.scrollTop = mc.scrollHeight; }
+
+  async function send() {
+    const text = input.value.trim();
+    if (!text || loading) return;
+    if (!cfg?.llmKey) { sysMsg('请先在设置中配置 LLM API Key'); return; }
+
+    input.value = ''; loading = true;
+    $('sendBtn').disabled = true;
+
+    const um = { role: 'user', text, time: Date.now() };
+    messages.push(um); appendEl('user', text, um.time);
+    await persist();
+
+    typingEl();
+
+    const llmMsgs = [{ role: 'system', content: cfg.persona || '你是一只可爱的桌宠，和主人进行日常对话。' }];
+    // last 20 before current
+    const hist = messages.slice(-21, -1);
+    hist.forEach(m => llmMsgs.push({ role: m.role === 'pet' ? 'assistant' : 'user', content: m.text }));
+    llmMsgs.push({ role: 'user', content: text });
+
+    try {
+      const res = await fetch(cfg.llmEndpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.llmKey}` },
+        body: JSON.stringify({ model: cfg.model || 'deepseek-chat', messages: llmMsgs, temperature: 1.0, max_tokens: 200 }),
+      });
+      hideTyping();
+
+      if (!res.ok) {
+        const et = await res.text().catch(() => '');
+        sysMsg(`回复失败 (HTTP ${res.status})`);
+        console.error('[chat] LLM error:', res.status, et.slice(0, 120));
+      } else {
+        const data = await res.json().catch(() => null);
+        const reply = data?.choices?.[0]?.message?.content?.trim();
+        if (reply) {
+          const pm = { role: 'pet', text: reply, time: Date.now() };
+          messages.push(pm); appendEl('pet', reply, pm.time);
+          await persist();
+        } else {
+          sysMsg('回复为空，请重试');
+        }
+      }
+    } catch (err) {
+      hideTyping();
+      sysMsg(`网络错误: ${err.message.slice(0, 30)}`);
+    }
+    loading = false;
+    $('sendBtn').disabled = false;
+    input.focus();
+  }
+
+  async function persist() {
+    if (!cfg?.chatPersist) return;
+    try { await window.electronAPI.saveChatHistory(messages); } catch {}
+  }
+
+  async function clearAll() {
+    if (!messages.length) return;
+    if (!confirm('确定清空所有聊天记录？')) return;
+    messages = [];
+    await window.electronAPI.clearChatHistory();
+    render();
+  }
+
+  function esc(s) {
+    const d = document.createElement('div');
+    d.textContent = s;
+    return d.innerHTML;
+  }
+
+  // Events
+  $('sendBtn').addEventListener('click', send);
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+  $('closeBtn').addEventListener('click', () => window.close());
+  $('clearBtn').addEventListener('click', clearAll);
+  document.addEventListener('click', e => {
+    if (!['INPUT','BUTTON'].includes(e.target.tagName)) input.focus();
+  });
+</script>
+</body>
+</html>
