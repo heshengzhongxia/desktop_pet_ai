@@ -189,7 +189,7 @@ ${actionGuide}
     menu.style.top = e.clientY + 'px';
   });
   document.addEventListener('pointerdown', (e) => {
-    if (!e.target.closest('#menu')) menu.style.display = 'none';
+    if (e.button === 0 && !e.target.closest('#menu')) menu.style.display = 'none';
   });
   document.getElementById('menuConfig').onclick = () => {
     menu.style.display = 'none';
@@ -202,6 +202,7 @@ ${actionGuide}
   // Left click (vs drag): close bubble + open chat
   let ptrDown = null;
   document.getElementById('petArea').addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
     ptrDown = { x: e.clientX, y: e.clientY, time: Date.now() };
   });
   document.addEventListener('pointerup', (e) => {
