@@ -11,7 +11,7 @@
   #petArea { width: 240px; height: 280px; display: flex; align-items: center; justify-content: center; position: relative; }
   #bubble { position: absolute; top: -10px; left: 50%; transform: translate(-50%, -100%); background: var(--bubble-color, #ff6b9d); color: #fff; padding: 10px 16px; border-radius: 18px; font-size: 14px; font-weight: 600; font-family: 'Microsoft YaHei', -apple-system, sans-serif; max-width: 240px; text-align: center; white-space: pre-wrap; word-break: break-word; opacity: 0; pointer-events: none; z-index: 10; box-shadow: 0 4px 24px rgba(0,0,0,0.4); text-shadow: 0 1px 2px rgba(0,0,0,0.3); }
   #bubble::after { content: ''; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); border: 8px solid transparent; border-top-color: var(--bubble-color, #ff6b9d); }
-  #bubble.show { opacity: 1; animation: bubblePop 0.25s ease-out; }
+  #bubble.show { opacity: 1; animation: bubblePop 0.25s ease-out; pointer-events: auto; }
   @keyframes bubblePop { 0% { opacity: 0; transform: translateX(-50%) translateY(6px) scale(0.9); } 100% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); } }
   #petImg { width: 200px; height: 260px; object-fit: contain; transition: opacity 0.3s; user-select: none; }
   @keyframes idleFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
@@ -197,9 +197,10 @@ ${actionGuide}
     window.electronAPI.stopPet();
   };
 
-  // Hide bubble on click
+  // Left click: close bubble + open chat
   document.getElementById('petArea').addEventListener('click', () => {
     document.getElementById('bubble').classList.remove('show');
+    window.electronAPI.openChat();
   });
 </script>
 </body>

@@ -62,6 +62,11 @@
   <p style="font-size:11px;color:var(--muted);margin-top:2px">动作根据窗口变化实时切换，气泡按此间隔弹出</p>
   <label>气泡颜色</label>
   <input id="bubbleColor" type="color" value="#ff6b9d" style="width:60px;height:32px;padding:2px;cursor:pointer">
+  <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:8px">
+    <input id="chatPersist" type="checkbox" checked style="width:auto;flex-shrink:0">
+    <span>持久化聊天记录</span>
+    <span style="font-size:10px;color:var(--muted);font-weight:normal">关闭后重启桌宠，聊天记录将清空</span>
+  </label>
 </section>
 
 <section>
@@ -101,6 +106,7 @@
     document.getElementById('persona').value = config.persona || '';
     document.getElementById('interval').value = config.interval || 20;
     document.getElementById('bubbleColor').value = config.bubbleColor || '#ff6b9d';
+    document.getElementById('chatPersist').checked = config.chatPersist !== false;
     const actionNames = Object.keys(config.actions).length ? Object.keys(config.actions) : DEFAULT_ACTIONS;
     actionNames.forEach(name => renderActionRow(name, config.actions[name] || null));
     renderTriggers();
@@ -179,6 +185,7 @@
     config.persona = document.getElementById('persona').value;
     config.interval = parseInt(document.getElementById('interval').value) || 20;
     config.bubbleColor = document.getElementById('bubbleColor').value;
+    config.chatPersist = document.getElementById('chatPersist').checked;
     // Collect action triggers
     config.actionTriggers = {};
     document.querySelectorAll('.trigger-input').forEach(inp => {
