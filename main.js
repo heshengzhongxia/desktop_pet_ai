@@ -39,7 +39,7 @@ function createPetWindow() {
   if (!config?.actions) return;
 
   petWindow = new BrowserWindow({
-    width: 260, height: 420,
+    width: 130, height: 210,
     x: 200, y: 200,
     frame: false, transparent: true, alwaysOnTop: true, focusable: false,
     skipTaskbar: true, resizable: false, hasShadow: false,
